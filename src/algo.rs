@@ -171,19 +171,19 @@ pub enum Token<'a> {
     /// A special case where a symbol is immediately followed by
     /// another symbol.
     DoubleSymbol(Symbol, Symbol),
-    Comment(usize),
-    SymbolComment(Symbol, usize),
-    Quote(usize),
-    SymbolQuote(Symbol, usize),
-    /// A single quoted string, which is a string that uses apostrophes `'`.
-    Single(usize),
-    /// A single quoted string, which is a string that uses apostrophes `'`,
-    /// but preceded by a [Symbol].
-    SymbolSingle(Symbol, usize),
-    Backticks(usize),
-    SymbolBackticks(Symbol, usize),
-    TripleBackticks(usize),
-    SymbolTripleBackticks(Symbol, usize),
+    // Comment(usize),
+    // SymbolComment(Symbol, usize),
+    // Quote(usize),
+    // SymbolQuote(Symbol, usize),
+    // /// A single quoted string, which is a string that uses apostrophes `'`.
+    // Single(usize),
+    // /// A single quoted string, which is a string that uses apostrophes `'`,
+    // /// but preceded by a [Symbol].
+    // SymbolSingle(Symbol, usize),
+    // Backticks(usize),
+    // SymbolBackticks(Symbol, usize),
+    // TripleBackticks(usize),
+    // SymbolTripleBackticks(Symbol, usize),
     
 }
 
@@ -214,6 +214,8 @@ pub enum Error {
     UnrecognizedEscape(usize),
     #[error("Invalid hex escape at {0}")]
     InvalidHexEscape(usize),
+    #[error("Invalid unicode escape at {0}")]
+    InvalidUnicodeEscape(usize),
     #[error("Bracketed sequence size not what it was expected to be")]
     InvalidBracketed,
 }
@@ -559,21 +561,21 @@ impl<'a> TokenizerState<'a> {
         Ok(true)
     }
 
-    fn begin_comment(&mut self, src: &'a str) -> Result<bool> {
-        let new_index = self.index + 2;
-        self.finish_raw(src, new_index);
-        let token_index = self.tokens.len();
-        self.tokens.push(Token::Comment(usize::MAX));
-        self.backtrack.push(Backtrack {
-            src_index: self.index,
-            token_index: token_index,
-            kind: BacktrackKind::Comment,
-        });
-    }
+    // fn begin_comment(&mut self, src: &'a str) -> Result<bool> {
+    //     let new_index = self.index + 2;
+    //     self.finish_raw(src, new_index);
+    //     let token_index = self.tokens.len();
+    //     self.tokens.push(Token::Comment(usize::MAX));
+    //     self.backtrack.push(Backtrack {
+    //         src_index: self.index,
+    //         token_index: token_index,
+    //         kind: BacktrackKind::Comment,
+    //     });
+    // }
 
-    fn end_comment(&mut self, src: &'a str) -> Result<bool> {
+    // fn end_comment(&mut self, src: &'a str) -> Result<bool> {
 
-    }
+    // }
 }
 
 /*
@@ -655,7 +657,17 @@ pub fn tokenize<'a>(source: &'a str) -> Result<Vec<Token<'a>>> {
                                     } else {
                                         return Err(Error::InvalidHexEscape(out.index));
                                     }
-                                }
+                                },
+                                b'u' | b'U' if src_at.len() >= 6 => {
+                                    if crate::util::is_hex_digit_u8(src_at.as_bytes()[2])
+                                    && crate::util::is_hex_digit_u8(src_at.as_bytes()[3])
+                                    && crate::util::is_hex_digit_u8(src_at.as_bytes()[4])
+                                    && crate::util::is_hex_digit_u8(src_at.as_bytes()[5]) {
+                                        return out.push_esc_str(src, 6, &src_at[1..6]);
+                                    } else {
+                                        return Err(Error::InvalidUnicodeEscape(out.index));
+                                    }
+                                },
                                 _ => (),
                             }
                         }
@@ -664,9 +676,9 @@ pub fn tokenize<'a>(source: &'a str) -> Result<Vec<Token<'a>>> {
                     let esc = &src_at[1..end];
                     return out.push_esc_str(src, 1 + esc.len(), esc);
                 }
-                b'/' if source.len() >= 2 => {
+                // b'/' if source.len() >= 2 => {
 
-                }
+                // }
                 b'{' => return out.begin_bracketed(src, BracketStyle::Brace),
                 b'[' => return out.begin_bracketed(src, BracketStyle::Square),
                 b'(' => return out.begin_bracketed(src, BracketStyle::Parens),
