@@ -187,6 +187,16 @@ pub enum Token<'a> {
     
 }
 
+impl<'a> std::fmt::Display for Token<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match <std::fmt::Formatter<'_> as TokenVisitor<'_>>::visit_tokens(f, &[*self]) {
+            Ok(_) => Ok(()),
+            Err(FmtTokenVisitError::InvalidBracketed(_token)) => Ok(()),
+            Err(FmtTokenVisitError::Fmt(fmt_err)) => Err(fmt_err),
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("Unmatched open {0} at {1}")]
@@ -927,15 +937,54 @@ pub trait TokenVisitor<'a> {
         self.visit_str("\\")?;
         self.visit_str(esc)
     }
+
+    fn visit_parens(
+        &mut self,
+        tokens: &[Token<'a>],
+    ) -> Result<(), Self::Error> {
+        self.visit_str("(")?;
+        self.visit_tokens(tokens)?;
+        self.visit_str(")")
+    }
+
+    fn visit_brace(
+        &mut self,
+        tokens: &[Token<'a>],
+    ) -> Result<(), Self::Error> {
+        self.visit_str("{")?;
+        self.visit_tokens(tokens)?;
+        self.visit_str("}")
+    }
+
+    fn visit_square(
+        &mut self,
+        tokens: &[Token<'a>],
+    ) -> Result<(), Self::Error> {
+        self.visit_str("[")?;
+        self.visit_tokens(tokens)?;
+        self.visit_str("]")
+    }
+
+    fn visit_angle(
+        &mut self,
+        tokens: &[Token<'a>],
+    ) -> Result<(), Self::Error> {
+        self.visit_str("<")?;
+        self.visit_tokens(tokens)?;
+        self.visit_str(">")
+    }
     
     fn visit_bracketed(
         &mut self,
         style: BracketStyle,
-        tokens: &[Token<'a>]
+        tokens: &[Token<'a>],
     ) -> Result<(), Self::Error> {
-        self.visit_str(style.open_str())?;
-        self.visit_tokens(tokens)?;
-        self.visit_str(style.close_str())
+        match style {
+            BracketStyle::Parens => self.visit_parens(tokens),
+            BracketStyle::Brace => self.visit_brace(tokens),
+            BracketStyle::Square => self.visit_square(tokens),
+            BracketStyle::Angle => self.visit_angle(tokens),
+        }
     }
 
     default_visit_fns!{
@@ -967,6 +1016,25 @@ impl<'a> TokenVisitor<'a> for String {
     fn visit_str(&mut self, raw: &str) -> Result<(), Self::Error> {
         self.push_str(raw);
         Ok(())
+    }
+}
+
+pub enum FmtTokenVisitError<'a> {
+    Fmt(std::fmt::Error),
+    InvalidBracketed(Token<'a>),
+}
+
+impl<'a> TokenVisitorError<'a> for FmtTokenVisitError<'a> {
+    fn invalid_bracketed(token: Token<'a>) -> Self {
+        Self::InvalidBracketed(token)
+    }
+}
+
+impl<'a, 'b> TokenVisitor<'a> for std::fmt::Formatter<'b> {
+    type Error = FmtTokenVisitError<'a>;
+
+    fn visit_str(&mut self, raw: &str) -> Result<(), Self::Error> {
+        write!(self, "{}", raw).map_err(|err| FmtTokenVisitError::Fmt(err))
     }
 }
 
